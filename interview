@@ -1,0 +1,768 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+
+const ALL_QUESTIONS = [
+  { id: 1,  category: "Background",         text: "Walk me through your background and why you want to move into tech sales as an SDR." },
+  { id: 2,  category: "Motivation",          text: "Why Datadog specifically? What do you know about what we do and why does it excite you?" },
+  { id: 3,  category: "Motivation",          text: "Why start as an SDR? You could try other routes into sales — why this one?" },
+  { id: 4,  category: "Cold Calling",        text: "Give me your thirty-second cold call opener for a VP of Engineering at a mid-market SaaS company." },
+  { id: 5,  category: "Low Numbers",         text: "You're at 40 percent of quota at the end of month two. Walk me through exactly what you do." },
+  { id: 6,  category: "Resilience",          text: "Tell me about a time you had to be deeply persistent to get a result that really mattered to you." },
+  { id: 7,  category: "Objection Handling",  text: "A prospect says: We already have a solution for this. How do you respond?" },
+  { id: 8,  category: "Process",             text: "How do you prioritize your day when you have fifty accounts to work and three channels to manage?" },
+  { id: 9,  category: "Product",             text: "Why would a company buy Datadog over Dynatrace or New Relic? What is the core differentiation?" },
+  { id: 10, category: "Background",          text: "What transferable skills from personal training and security make you a strong SDR candidate — be specific." },
+  { id: 11, category: "Feedback",            text: "Tell me about a time you received critical feedback and what you did with it." },
+  { id: 12, category: "Self-Awareness",      text: "What is your biggest weakness and how are you actively working on it right now?" },
+  { id: 13, category: "Goals",               text: "Where do you see yourself in eighteen months and what does success look like in this role?" },
+  { id: 14, category: "Research",            text: "How do you research a prospect before making outreach? Walk me through your exact process." },
+  { id: 15, category: "Competitive",         text: "Why should we hire you over someone who already has twelve months of SaaS SDR experience?" },
+  { id: 16, category: "Objection Handling",  text: "A prospect says: I am not the right person to talk to about this. How do you respond?" },
+  { id: 17, category: "Market",              text: "What do you know about the observability and monitoring market and where Datadog sits in it?" },
+  { id: 18, category: "Goals",               text: "What does good look like to you ninety days into this role? Be specific." },
+  { id: 19, category: "Character",           text: "Tell me about a time you had to get someone to open up who was initially closed off or resistant." },
+  { id: 20, category: "Preparation",         text: "How have you been preparing for this interview and what have you learned about Datadog beyond the job description?" },
+  { id: 21, category: "Resilience",          text: "How do you stay mentally sharp and motivated when outbound simply is not converting week after week?" },
+  { id: 22, category: "Process",             text: "Walk me through what your first thirty days in this role would look like. What are your actual priorities?" },
+  { id: 23, category: "Product",             text: "What is your understanding of Datadog's ICP? Who are you targeting and why?" },
+  { id: 24, category: "Background",          text: "You work overnight security shifts. What does that environment teach you that a traditional job does not?" },
+  { id: 25, category: "Closing",             text: "Do you have any questions for me?" },
+];
+
+const GRADE_COLORS = { A: "#00c9a7", B: "#4a9eff", C: "#f5a623", D: "#e67e22", F: "#e74c3c" };
+
+async function gradeWithClaude(question, answer, category) {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 1000,
+      system: `You are a senior SDR hiring manager at Datadog interviewing Josh Oladipo — a personal trainer and security operative transitioning into tech sales. Hold him to a high standard. Be direct and useful.
+
+Score on four dimensions, each 0-25:
+STRUCTURE: Clear, concise, no rambling. Uses a framework.
+SPECIFICITY: Concrete examples, numbers, real stories. Not vague principles.
+RELEVANCE: Directly answers the question. Ties back to SDR role and Datadog.
+IMPACT: Compelling. Makes you want to hire this person.
+
+Return ONLY valid JSON, no markdown:
+{"structure":<0-25>,"specificity":<0-25>,"relevance":<0-25>,"impact":<0-25>,"total":<0-100>,"grade":"<A|B|C|D|F>","headline":"<one punchy sentence summary>","feedback":"<2-3 sentences of specific actionable coaching>","what_worked":"<the strongest element>","improve":"<the single most important thing to change>"}`,
+      messages: [{ role: "user", content: `Category: ${category}\nQuestion: "${question}"\nAnswer: "${answer}"\n\nGrade this.` }],
+    }),
+  });
+  const data = await res.json();
+  return JSON.parse(data.content[0].text.replace(/```json|```/g, "").trim());
+}
+
+// ── Avatar ──────────────────────────────────────────────────
+function Avatar({ isSpeaking, size = 120 }) {
+  return (
+    <div style={{ position: "relative", width: size, height: size, margin: "0 auto" }}>
+      {isSpeaking && [1, 2, 3].map(i => (
+        <div key={i} style={{
+          position: "absolute", inset: -(i * 12), borderRadius: "50%",
+          border: `1.5px solid rgba(0,201,167,${0.35 - i * 0.08})`,
+          animation: "ringPulse 1.6s ease-out infinite",
+          animationDelay: `${i * 0.28}s`,
+        }} />
+      ))}
+      <div style={{
+        width: size, height: size, borderRadius: "50%",
+        background: "linear-gradient(145deg,#152535,#0a1820)",
+        border: `2.5px solid ${isSpeaking ? "#00c9a7" : "rgba(0,201,167,0.22)"}`,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        position: "relative", zIndex: 1, overflow: "hidden",
+        boxShadow: isSpeaking ? "0 0 40px rgba(0,201,167,0.2)" : "none",
+        transition: "border-color 0.3s, box-shadow 0.3s",
+      }}>
+        <svg width={size * 0.76} height={size * 0.83} viewBox="0 0 90 98" fill="none">
+          <path d="M5 98C5 70 18 62 28 58L45 72L62 58C72 62 85 70 85 98Z" fill="#1a3050"/>
+          <path d="M41 58L45 52L49 58L47 80L43 80Z" fill="#b03030"/>
+          <path d="M36 62L45 55L54 62L45 70Z" fill="#f0f0f0"/>
+          <rect x="38" y="50" width="14" height="14" rx="4" fill="#c8956c"/>
+          <ellipse cx="45" cy="32" rx="24" ry="26" fill="#c8956c"/>
+          <path d="M21 24Q22 6 45 4Q68 6 69 24Q65 10 45 10Q25 10 21 24Z" fill="#1a1008"/>
+          <ellipse cx="21" cy="33" rx="4" ry="5" fill="#b07850"/>
+          <ellipse cx="69" cy="33" rx="4" ry="5" fill="#b07850"/>
+          <ellipse cx="35" cy="31" rx="4" ry="4.5" fill="white"/>
+          <ellipse cx="55" cy="31" rx="4" ry="4.5" fill="white"/>
+          <ellipse cx="35.5" cy="31.5" rx="2.2" ry="2.5" fill="#1a1008"/>
+          <ellipse cx="55.5" cy="31.5" rx="2.2" ry="2.5" fill="#1a1008"/>
+          <circle cx="36.2" cy="30.5" r="0.8" fill="white"/>
+          <circle cx="56.2" cy="30.5" r="0.8" fill="white"/>
+          <path d="M29 25Q35 22 41 25" stroke="#1a1008" strokeWidth="2" strokeLinecap="round" fill="none"/>
+          <path d="M49 25Q55 22 61 25" stroke="#1a1008" strokeWidth="2" strokeLinecap="round" fill="none"/>
+          <path d="M42 36L40 44L50 44" stroke="#a07050" strokeWidth="1.2" strokeLinecap="round" fill="none"/>
+          {isSpeaking
+            ? <ellipse cx="45" cy="49" rx="7" ry="5" fill="#7a3020"/>
+            : <path d="M37 48Q45 53 53 48" stroke="#8b4513" strokeWidth="1.8" strokeLinecap="round" fill="none"/>}
+        </svg>
+        {isSpeaking && (
+          <div style={{ position: "absolute", bottom: 8, display: "flex", gap: 3, alignItems: "center" }}>
+            {[4,7,10,7,4,7,10].map((h,i) => (
+              <div key={i} style={{ width:3, height:h, background:"#00c9a7", borderRadius:2,
+                animation:"waveBar 0.55s ease-in-out infinite alternate", animationDelay:`${i*0.09}s` }}/>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ScoreBar({ label, score, max = 25 }) {
+  const pct = (score / max) * 100;
+  const col = pct >= 80 ? "#00c9a7" : pct >= 60 ? "#4a9eff" : pct >= 40 ? "#f5a623" : "#e74c3c";
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", marginBottom:5 }}>
+        <span style={{ color:"#8090a8", fontSize:13, fontWeight:500 }}>{label}</span>
+        <span style={{ color:"#c8d8ea", fontSize:13, fontWeight:600 }}>{score}/{max}</span>
+      </div>
+      <div style={{ height:6, background:"rgba(255,255,255,0.06)", borderRadius:3, overflow:"hidden" }}>
+        <div style={{ width:`${pct}%`, height:"100%", background:col, borderRadius:3, transition:"width 0.9s ease" }}/>
+      </div>
+    </div>
+  );
+}
+
+// ── Main ────────────────────────────────────────────────────
+export default function MockInterview() {
+  const [phase, setPhase]               = useState("start");    // start | question | listening | grading | feedback | complete
+  const [qCount, setQCount]             = useState(5);
+  const [questions, setQuestions]       = useState([]);
+  const [qIdx, setQIdx]                 = useState(0);
+  const [finalText, setFinalText]       = useState("");          // committed words
+  const [interimText, setInterimText]   = useState("");          // live words still being spoken
+  const [isListening, setIsListening]   = useState(false);
+  const [isSpeaking, setIsSpeaking]     = useState(false);       // TTS
+  const [micError, setMicError]         = useState(null);
+  const [gradeResult, setGradeResult]   = useState(null);
+  const [sessionGrades, setSessionGrades] = useState([]);
+  const [gradingError, setGradingError] = useState(null);
+  const [hasMicSupport, setHasMicSupport] = useState(true);
+  const [showTypeMode, setShowTypeMode] = useState(false);
+  const [typedAnswer, setTypedAnswer]   = useState("");
+
+  const synthRef    = useRef(null);
+  const recogRef    = useRef(null);
+  const voicesRef   = useRef([]);
+  const finalRef    = useRef("");  // mirror for onresult closure
+
+  // Keep finalRef in sync
+  useEffect(() => { finalRef.current = finalText; }, [finalText]);
+
+  // TTS setup
+  useEffect(() => {
+    if (!window.speechSynthesis) return;
+    synthRef.current = window.speechSynthesis;
+    const load = () => { voicesRef.current = window.speechSynthesis.getVoices(); };
+    load();
+    window.speechSynthesis.addEventListener("voiceschanged", load);
+    return () => {
+      window.speechSynthesis.removeEventListener("voiceschanged", load);
+      window.speechSynthesis.cancel();
+    };
+  }, []);
+
+  // STT setup
+  useEffect(() => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { setHasMicSupport(false); return; }
+    const rec = new SR();
+    rec.continuous      = true;
+    rec.interimResults  = true;
+    rec.lang            = "en-GB";
+    rec.maxAlternatives = 1;
+
+    rec.onstart  = () => { setIsListening(true); setMicError(null); };
+    rec.onend    = () => { setIsListening(false); setInterimText(""); };
+    rec.onerror  = (e) => {
+      setIsListening(false);
+      setInterimText("");
+      if (e.error === "not-allowed") setMicError("Microphone access was denied. Please allow microphone access in your browser, then tap Start Speaking again.");
+      else if (e.error === "no-speech") setMicError(null); // silence — not an error
+      else setMicError(`Mic error: ${e.error}. Try tapping Start Speaking again.`);
+    };
+    rec.onresult = (e) => {
+      let fin = "", int = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) fin += t + " ";
+        else int += t;
+      }
+      if (fin) setFinalText(p => p + fin);
+      setInterimText(int);
+    };
+    recogRef.current = rec;
+    return () => { rec.abort(); };
+  }, []);
+
+  const speakText = useCallback((text, onDone) => {
+    if (!synthRef.current) { onDone?.(); return; }
+    synthRef.current.cancel();
+    const utt = new SpeechSynthesisUtterance(text);
+    const voices = voicesRef.current;
+    const pick =
+      voices.find(v => v.name.includes("Daniel")) ||
+      voices.find(v => v.name === "Google UK English Male") ||
+      voices.find(v => v.name === "Google UK English Female") ||
+      voices.find(v => v.lang === "en-GB") ||
+      voices.find(v => v.lang.startsWith("en"));
+    if (pick) utt.voice = pick;
+    utt.rate = 0.87; utt.pitch = 1.0; utt.volume = 1.0;
+    utt.onstart = () => setIsSpeaking(true);
+    utt.onend   = () => { setIsSpeaking(false); onDone?.(); };
+    utt.onerror = () => { setIsSpeaking(false); onDone?.(); };
+    setIsSpeaking(true);
+    synthRef.current.speak(utt);
+  }, []);
+
+  const stopSpeaking = useCallback(() => {
+    synthRef.current?.cancel();
+    setIsSpeaking(false);
+  }, []);
+
+  const startListening = useCallback(() => {
+    if (!recogRef.current) return;
+    setFinalText(""); setInterimText(""); setMicError(null);
+    try { recogRef.current.start(); }
+    catch(e) { /* already running */ }
+  }, []);
+
+  const stopListening = useCallback(() => {
+    if (!recogRef.current) return;
+    try { recogRef.current.stop(); }
+    catch(e) {}
+  }, []);
+
+  const startInterview = useCallback(() => {
+    stopSpeaking(); stopListening();
+    const shuffled = [...ALL_QUESTIONS].sort(() => Math.random() - 0.5).slice(0, qCount);
+    setQuestions(shuffled);
+    setQIdx(0);
+    setSessionGrades([]);
+    setFinalText(""); setInterimText("");
+    setGradeResult(null); setGradingError(null);
+    setShowTypeMode(false); setTypedAnswer("");
+    setPhase("question");
+  }, [qCount, stopSpeaking, stopListening]);
+
+  const goToNextQ = useCallback((nextIdx, qs) => {
+    setFinalText(""); setInterimText("");
+    setGradeResult(null); setGradingError(null);
+    setShowTypeMode(false); setTypedAnswer("");
+    setQIdx(nextIdx);
+    setPhase("question");
+  }, []);
+
+  const submitAnswer = useCallback(async (textToGrade) => {
+    if (!textToGrade?.trim()) return;
+    stopListening(); stopSpeaking();
+    setPhase("grading"); setGradingError(null);
+    try {
+      const q = questions[qIdx];
+      const result = await gradeWithClaude(q.text, textToGrade, q.category);
+      setGradeResult(result);
+      setSessionGrades(prev => [...prev, { question: q, answer: textToGrade, grade: result }]);
+      setPhase("feedback");
+    } catch(e) {
+      setGradingError("Grading failed — check your connection and try again.");
+      setPhase("listening");
+    }
+  }, [questions, qIdx, stopListening, stopSpeaking]);
+
+  const currentQ   = questions[qIdx];
+  const progress   = questions.length > 0 ? (qIdx / questions.length) * 100 : 0;
+  const liveAnswer = finalText + (interimText ? interimText : "");
+  const wordCount  = liveAnswer.trim().split(/\s+/).filter(Boolean).length;
+
+  const avgScore = sessionGrades.length > 0
+    ? Math.round(sessionGrades.reduce((s, g) => s + g.grade.total, 0) / sessionGrades.length) : 0;
+  const avgGrade = avgScore >= 88 ? "A" : avgScore >= 76 ? "B" : avgScore >= 64 ? "C" : avgScore >= 50 ? "D" : "F";
+
+  // ── CSS ─────────────────────────────────────────────────
+  const css = `
+    @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap');
+    *{box-sizing:border-box;} body{margin:0;}
+    @keyframes ringPulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(1.22);opacity:0}}
+    @keyframes waveBar{from{transform:scaleY(0.3)}to{transform:scaleY(1.7)}}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+    @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(231,76,60,.5)}50%{box-shadow:0 0 0 16px rgba(231,76,60,0)}}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+    .screen{animation:fadeUp 0.35s ease;}
+    .card{
+      background:rgba(9,17,27,.97);
+      border:1px solid rgba(255,255,255,.07);
+      border-radius:22px;padding:30px;
+      width:100%;max-width:700px;
+    }
+    .btn{
+      background:linear-gradient(135deg,#00c9a7,#009f85);
+      color:white;border:none;padding:14px 28px;border-radius:12px;
+      font-size:15px;font-weight:600;cursor:pointer;font-family:inherit;
+      transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px;
+    }
+    .btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 10px 28px rgba(0,201,167,.35);}
+    .btn:disabled{opacity:.4;cursor:not-allowed;}
+    .btn-ghost{
+      background:rgba(255,255,255,.05);color:#506a84;
+      border:1px solid rgba(255,255,255,.1);padding:12px 20px;
+      border-radius:11px;font-size:14px;font-weight:500;
+      cursor:pointer;font-family:inherit;transition:all .2s;
+    }
+    .btn-ghost:hover:not(:disabled){background:rgba(255,255,255,.09);color:#b0c8e0;}
+    .btn-ghost:disabled{opacity:.35;cursor:not-allowed;}
+    .chip{
+      display:inline-block;background:rgba(0,201,167,.1);color:#00c9a7;
+      font-size:11px;font-weight:700;padding:4px 10px;border-radius:6px;
+      text-transform:uppercase;letter-spacing:.09em;
+    }
+    .grid-bg{
+      position:fixed;inset:0;pointer-events:none;
+      background-image:
+        linear-gradient(rgba(0,201,167,.025) 1px,transparent 1px),
+        linear-gradient(90deg,rgba(0,201,167,.025) 1px,transparent 1px);
+      background-size:44px 44px;
+    }
+    .big-mic-btn{
+      width:88px;height:88px;border-radius:50%;border:none;
+      cursor:pointer;font-size:36px;transition:all .25s;
+      display:flex;align-items:center;justify-content:center;
+    }
+    .big-mic-btn.idle{
+      background:rgba(0,201,167,.12);
+      border:2.5px solid rgba(0,201,167,.4);
+      color:#00c9a7;
+    }
+    .big-mic-btn.idle:hover{background:rgba(0,201,167,.2);transform:scale(1.05);}
+    .big-mic-btn.recording{
+      background:rgba(231,76,60,.15);
+      border:2.5px solid #e74c3c;
+      color:#e74c3c;
+      animation:micPulse 1.4s infinite;
+    }
+    .transcript-box{
+      min-height:120px;
+      background:rgba(255,255,255,.028);
+      border:1px solid rgba(255,255,255,.07);
+      border-radius:15px;padding:20px 22px;
+      font-size:17px;line-height:1.8;color:#c8e0f4;
+      position:relative;
+    }
+    .interim{color:rgba(160,200,230,.45);font-style:italic;}
+    .cursor{display:inline-block;width:2px;height:18px;background:#00c9a7;
+      margin-left:2px;vertical-align:middle;animation:blink 1s infinite;}
+    .textarea{
+      width:100%;background:rgba(255,255,255,.035);
+      border:1px solid rgba(255,255,255,.09);
+      border-radius:13px;color:#ddeaf8;
+      font-family:inherit;font-size:15px;line-height:1.75;
+      padding:16px 18px;resize:none;outline:none;
+      transition:border-color .2s;
+    }
+    .textarea:focus{border-color:rgba(0,201,167,.4);}
+  `;
+
+  return (
+    <div style={{
+      minHeight:"100vh",
+      background:"radial-gradient(ellipse at 20% 30%,#0a1525 0%,#050b12 60%,#030810 100%)",
+      fontFamily:"'Figtree',sans-serif",color:"#ddeaf8",
+      display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
+      padding:"24px 16px",position:"relative",
+    }}>
+      <style>{css}</style>
+      <div className="grid-bg"/>
+
+      {/* ══════════════════ START ══════════════════ */}
+      {phase === "start" && (
+        <div className="card screen" style={{ textAlign:"center" }}>
+          <div style={{ marginBottom:24 }}><Avatar isSpeaking={false} size={114}/></div>
+          <h1 style={{ fontFamily:"'Syne',sans-serif",fontSize:30,fontWeight:800,margin:"0 0 8px",letterSpacing:"-0.02em" }}>
+            SDR Mock Interview
+          </h1>
+          <p style={{ color:"#253a50",margin:"0 0 26px",fontSize:15 }}>
+            AI interviewer · Speak your answers · Live grading
+          </p>
+
+          <div style={{ marginBottom:22 }}>
+            <p style={{ color:"#253a50",fontSize:12,fontWeight:700,textTransform:"uppercase",letterSpacing:".1em",margin:"0 0 12px" }}>
+              Number of questions
+            </p>
+            <div style={{ display:"flex",gap:10,justifyContent:"center",flexWrap:"wrap" }}>
+              {[3,5,10,15,25].map(n => (
+                <button key={n} onClick={() => setQCount(n)} style={{
+                  padding:"10px 22px",borderRadius:10,fontFamily:"inherit",
+                  fontSize:15,fontWeight:600,cursor:"pointer",transition:"all .2s",
+                  border:`1px solid ${qCount===n?"#00c9a7":"rgba(255,255,255,.1)"}`,
+                  background:qCount===n?"rgba(0,201,167,.13)":"transparent",
+                  color:qCount===n?"#00c9a7":"#253a50",
+                }}>{n}</button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ background:"rgba(0,201,167,.05)",border:"1px solid rgba(0,201,167,.12)",borderRadius:13,padding:"16px 20px",marginBottom:24,textAlign:"left" }}>
+            <p style={{ margin:"0 0 5px",color:"#00c9a7",fontSize:12,fontWeight:700,textTransform:"uppercase",letterSpacing:".08em" }}>How it works</p>
+            <p style={{ margin:"0 0 4px",color:"#2a4060",fontSize:13,lineHeight:1.65 }}>🔊 The interviewer speaks the question — tap <strong style={{ color:"#4a7090" }}>Play Question</strong> to hear it.</p>
+            <p style={{ margin:"0 0 4px",color:"#2a4060",fontSize:13,lineHeight:1.65 }}>🎙 Tap <strong style={{ color:"#4a7090" }}>Start Speaking</strong> — talk out loud — your words appear as you speak.</p>
+            <p style={{ margin:0,color:"#2a4060",fontSize:13,lineHeight:1.65 }}>⭐ Tap <strong style={{ color:"#4a7090" }}>Submit</strong> and Claude grades you instantly.</p>
+          </div>
+
+          {!hasMicSupport && (
+            <div style={{ background:"rgba(245,166,35,.06)",border:"1px solid rgba(245,166,35,.2)",borderRadius:12,padding:"12px 16px",marginBottom:20,textAlign:"left" }}>
+              <p style={{ margin:0,color:"#f5a623",fontSize:13,lineHeight:1.6 }}>
+                ⚠️ Your browser doesn't support speech recognition. <strong>Open this in Chrome on desktop</strong> for voice input, or use the typing fallback.
+              </p>
+            </div>
+          )}
+
+          <button className="btn" onClick={startInterview} style={{ width:"100%",fontSize:17,padding:"16px 32px" }}>
+            Begin Interview →
+          </button>
+        </div>
+      )}
+
+      {/* ══════════════════ QUESTION (read it, then start speaking) ══════════════════ */}
+      {phase === "question" && currentQ && (
+        <div className="card screen" style={{ maxWidth:700 }}>
+          <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18 }}>
+            <span className="chip">{currentQ.category}</span>
+            <span style={{ color:"#1a2e44",fontSize:13,fontWeight:600 }}>{qIdx+1} / {questions.length}</span>
+          </div>
+
+          <div style={{ height:3,background:"rgba(255,255,255,.05)",borderRadius:2,marginBottom:24,overflow:"hidden" }}>
+            <div style={{ width:`${progress}%`,height:"100%",background:"linear-gradient(90deg,#00c9a7,#009f85)",borderRadius:2,transition:"width .6s ease" }}/>
+          </div>
+
+          <div style={{ textAlign:"center",marginBottom:22 }}>
+            <Avatar isSpeaking={isSpeaking} size={110}/>
+            <p style={{ color:isSpeaking?"#00c9a7":"#1a2e44",fontSize:12,fontWeight:600,margin:"10px 0 0",textTransform:"uppercase",letterSpacing:".07em",transition:"color .3s" }}>
+              {isSpeaking ? "● Speaking…" : "Hiring Manager"}
+            </p>
+          </div>
+
+          <div style={{ background:"rgba(255,255,255,.026)",border:"1px solid rgba(255,255,255,.055)",borderRadius:15,padding:"20px 24px",marginBottom:22 }}>
+            <p style={{ margin:0,fontSize:17,lineHeight:1.72,fontWeight:400,color:"#c0d8f0" }}>
+              "{currentQ.text}"
+            </p>
+          </div>
+
+          <div style={{ display:"flex",gap:12,alignItems:"center",flexWrap:"wrap" }}>
+            <button
+              className="btn-ghost"
+              style={{ display:"flex",alignItems:"center",gap:8 }}
+              onClick={() => speakText(currentQ.text)}
+              disabled={isSpeaking}
+            >
+              {isSpeaking ? <>⏹ Speaking…</> : <>🔊 Play Question</>}
+            </button>
+
+            {hasMicSupport && (
+              <button
+                className="btn"
+                style={{ flex:1 }}
+                onClick={() => { stopSpeaking(); setPhase("listening"); startListening(); }}
+              >
+                🎙 Start Speaking →
+              </button>
+            )}
+
+            {!hasMicSupport && (
+              <button className="btn" style={{ flex:1 }} onClick={() => { stopSpeaking(); setShowTypeMode(true); setPhase("listening"); }}>
+                ✍️ Type My Answer →
+              </button>
+            )}
+          </div>
+
+          <button
+            className="btn-ghost"
+            style={{ marginTop:12,width:"100%",fontSize:13 }}
+            onClick={() => { stopSpeaking(); setShowTypeMode(true); setPhase("listening"); }}
+          >
+            Switch to typing instead
+          </button>
+        </div>
+      )}
+
+      {/* ══════════════════ LISTENING (voice or type) ══════════════════ */}
+      {phase === "listening" && currentQ && (
+        <div className="card screen" style={{ maxWidth:700 }}>
+          <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16 }}>
+            <span className="chip">{currentQ.category}</span>
+            <span style={{ color:"#1a2e44",fontSize:13,fontWeight:600 }}>{qIdx+1} / {questions.length}</span>
+          </div>
+
+          {/* Compact question reminder */}
+          <div style={{ background:"rgba(0,201,167,.04)",border:"1px solid rgba(0,201,167,.12)",borderRadius:11,padding:"12px 16px",marginBottom:20 }}>
+            <p style={{ margin:0,fontSize:14,lineHeight:1.6,color:"#4a7090" }}>
+              "{currentQ.text}"
+            </p>
+          </div>
+
+          {/* ── VOICE MODE ── */}
+          {!showTypeMode && hasMicSupport && (
+            <>
+              {/* Big mic button + status */}
+              <div style={{ display:"flex",flexDirection:"column",alignItems:"center",marginBottom:22,gap:12 }}>
+                <button
+                  className={`big-mic-btn ${isListening ? "recording" : "idle"}`}
+                  onClick={() => {
+                    if (isListening) stopListening();
+                    else startListening();
+                  }}
+                >
+                  {isListening ? "⏹" : "🎙"}
+                </button>
+                <div style={{ display:"flex",alignItems:"center",gap:8 }}>
+                  {isListening && (
+                    <div style={{ width:8,height:8,borderRadius:"50%",background:"#e74c3c",animation:"blink 0.8s infinite" }}/>
+                  )}
+                  <span style={{ color:isListening?"#e74c3c":"#253a50",fontSize:13,fontWeight:600,textTransform:"uppercase",letterSpacing:".07em" }}>
+                    {isListening ? "Recording — speak now" : liveAnswer.trim() ? "Paused — tap mic to continue" : "Tap mic to start speaking"}
+                  </span>
+                </div>
+
+                {/* Live waveform when recording */}
+                {isListening && (
+                  <div style={{ display:"flex",gap:4,alignItems:"center",height:28 }}>
+                    {[5,9,14,18,14,9,5,9,14,18,14,9,5].map((h,i) => (
+                      <div key={i} style={{
+                        width:4,height:h,background:"rgba(231,76,60,.6)",borderRadius:2,
+                        animation:"waveBar 0.5s ease-in-out infinite alternate",
+                        animationDelay:`${i*0.07}s`,
+                      }}/>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Transcript display */}
+              <div className="transcript-box" style={{ marginBottom:16 }}>
+                {liveAnswer.trim() ? (
+                  <>
+                    <span>{finalText}</span>
+                    {interimText && <span className="interim">{interimText}</span>}
+                    {isListening && <span className="cursor"/>}
+                  </>
+                ) : (
+                  <span style={{ color:"rgba(255,255,255,.15)",fontSize:15 }}>
+                    Your spoken words will appear here…
+                    {isListening && <span className="cursor"/>}
+                  </span>
+                )}
+              </div>
+
+              {/* Word count + controls */}
+              <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16 }}>
+                <span style={{ color:"#253a50",fontSize:12 }}>{wordCount} word{wordCount !== 1 ? "s" : ""}</span>
+                {liveAnswer.trim() && (
+                  <button onClick={() => { setFinalText(""); setInterimText(""); }} style={{
+                    background:"none",border:"none",color:"#506a84",fontSize:12,cursor:"pointer",padding:0,fontFamily:"inherit"
+                  }}>
+                    Clear ✕
+                  </button>
+                )}
+              </div>
+
+              {micError && (
+                <div style={{ background:"rgba(231,76,60,.08)",border:"1px solid rgba(231,76,60,.2)",borderRadius:10,padding:"12px 16px",marginBottom:16 }}>
+                  <p style={{ margin:0,color:"#e74c3c",fontSize:13,lineHeight:1.6 }}>{micError}</p>
+                </div>
+              )}
+
+              {gradingError && (
+                <div style={{ background:"rgba(231,76,60,.08)",border:"1px solid rgba(231,76,60,.2)",borderRadius:10,padding:"12px 16px",marginBottom:16 }}>
+                  <p style={{ margin:0,color:"#e74c3c",fontSize:13 }}>{gradingError}</p>
+                </div>
+              )}
+
+              <div style={{ display:"flex",gap:10 }}>
+                <button className="btn-ghost" onClick={() => { stopListening(); setPhase("question"); setFinalText(""); setInterimText(""); }}>
+                  ← Back
+                </button>
+                <button className="btn-ghost" onClick={() => setShowTypeMode(true)}>
+                  ✍️ Switch to Typing
+                </button>
+                <button
+                  className="btn"
+                  style={{ flex:1 }}
+                  onClick={() => { stopListening(); submitAnswer(liveAnswer); }}
+                  disabled={!liveAnswer.trim()}
+                >
+                  Submit Answer →
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* ── TYPE MODE ── */}
+          {(showTypeMode || !hasMicSupport) && (
+            <>
+              <label style={{ display:"block",color:"#1a2e44",fontSize:12,fontWeight:700,textTransform:"uppercase",letterSpacing:".08em",marginBottom:10 }}>
+                Your Answer
+              </label>
+              <textarea
+                className="textarea"
+                rows={7}
+                placeholder="Type your answer here as you'd say it out loud…"
+                value={typedAnswer}
+                onChange={e => setTypedAnswer(e.target.value)}
+                autoFocus
+              />
+              <div style={{ display:"flex",gap:10,marginTop:14 }}>
+                <button className="btn-ghost" onClick={() => { setPhase("question"); setTypedAnswer(""); }}>
+                  ← Back
+                </button>
+                {hasMicSupport && (
+                  <button className="btn-ghost" onClick={() => { setShowTypeMode(false); setTypedAnswer(""); startListening(); }}>
+                    🎙 Switch to Voice
+                  </button>
+                )}
+                <button
+                  className="btn"
+                  style={{ flex:1 }}
+                  onClick={() => submitAnswer(typedAnswer)}
+                  disabled={!typedAnswer.trim()}
+                >
+                  Submit Answer →
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ══════════════════ GRADING ══════════════════ */}
+      {phase === "grading" && (
+        <div className="card screen" style={{ textAlign:"center",padding:"52px 36px" }}>
+          <Avatar isSpeaking={false} size={100}/>
+          <div style={{ marginTop:30,display:"flex",flexDirection:"column",alignItems:"center",gap:14 }}>
+            <div style={{ width:36,height:36,border:"3px solid rgba(255,255,255,.1)",borderTopColor:"#00c9a7",borderRadius:"50%",animation:"spin .8s linear infinite" }}/>
+            <p style={{ color:"#2a4060",fontSize:16,margin:0 }}>Grading your answer…</p>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════ FEEDBACK ══════════════════ */}
+      {phase === "feedback" && gradeResult && currentQ && (
+        <div className="card screen" style={{ maxWidth:700 }}>
+          <div style={{ display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:20 }}>
+            <div>
+              <span className="chip">{currentQ.category}</span>
+              <h2 style={{ fontFamily:"'Syne',sans-serif",fontSize:22,fontWeight:800,margin:"8px 0 0",letterSpacing:"-0.02em" }}>
+                Q{qIdx+1} Feedback
+              </h2>
+            </div>
+            <div style={{
+              width:74,height:74,borderRadius:"50%",flexShrink:0,
+              background:`${GRADE_COLORS[gradeResult.grade]}18`,
+              border:`3px solid ${GRADE_COLORS[gradeResult.grade]}`,
+              display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
+            }}>
+              <span style={{ fontFamily:"'Syne',sans-serif",fontSize:30,fontWeight:800,color:GRADE_COLORS[gradeResult.grade],lineHeight:1 }}>
+                {gradeResult.grade}
+              </span>
+              <span style={{ fontSize:11,color:"#2a4060",marginTop:1 }}>{gradeResult.total}/100</span>
+            </div>
+          </div>
+
+          {gradeResult.headline && (
+            <div style={{ background:"rgba(255,255,255,.03)",border:"1px solid rgba(255,255,255,.06)",borderRadius:12,padding:"14px 18px",marginBottom:18 }}>
+              <p style={{ margin:0,color:"#506a84",fontStyle:"italic",fontSize:14.5,lineHeight:1.65 }}>
+                "{gradeResult.headline}"
+              </p>
+            </div>
+          )}
+
+          <div style={{ marginBottom:18 }}>
+            <ScoreBar label="Structure"   score={gradeResult.structure}   />
+            <ScoreBar label="Specificity" score={gradeResult.specificity} />
+            <ScoreBar label="Relevance"   score={gradeResult.relevance}   />
+            <ScoreBar label="Impact"      score={gradeResult.impact}      />
+          </div>
+
+          <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:16 }}>
+            <div style={{ background:"rgba(0,201,167,.07)",border:"1px solid rgba(0,201,167,.18)",borderRadius:13,padding:"14px 16px" }}>
+              <p style={{ color:"#00c9a7",fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:".09em",margin:"0 0 7px" }}>✓ What Worked</p>
+              <p style={{ margin:0,color:"#7aa8c8",fontSize:13.5,lineHeight:1.6 }}>{gradeResult.what_worked}</p>
+            </div>
+            <div style={{ background:"rgba(231,76,60,.07)",border:"1px solid rgba(231,76,60,.18)",borderRadius:13,padding:"14px 16px" }}>
+              <p style={{ color:"#e74c3c",fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:".09em",margin:"0 0 7px" }}>→ Improve</p>
+              <p style={{ margin:0,color:"#7aa8c8",fontSize:13.5,lineHeight:1.6 }}>{gradeResult.improve}</p>
+            </div>
+          </div>
+
+          <div style={{ background:"rgba(255,255,255,.03)",border:"1px solid rgba(255,255,255,.06)",borderRadius:13,padding:"16px 18px",marginBottom:22 }}>
+            <p style={{ color:"#1a2e44",fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:".09em",margin:"0 0 8px" }}>Coach Notes</p>
+            <p style={{ margin:0,color:"#80a8c8",fontSize:14,lineHeight:1.72 }}>{gradeResult.feedback}</p>
+          </div>
+
+          <button className="btn" onClick={() => {
+            if (qIdx+1 >= questions.length) setPhase("complete");
+            else goToNextQ(qIdx+1, questions);
+          }} style={{ width:"100%",padding:"15px 32px",fontSize:16 }}>
+            {qIdx+1 >= questions.length ? "See Session Summary →" : `Next Question (${qIdx+2}/${questions.length}) →`}
+          </button>
+        </div>
+      )}
+
+      {/* ══════════════════ COMPLETE ══════════════════ */}
+      {phase === "complete" && (
+        <div className="card screen" style={{ maxWidth:700 }}>
+          <div style={{ textAlign:"center",marginBottom:26 }}>
+            <Avatar isSpeaking={false} size={100}/>
+            <h2 style={{ fontFamily:"'Syne',sans-serif",fontSize:28,fontWeight:800,margin:"16px 0 6px",letterSpacing:"-0.02em" }}>
+              Session Complete
+            </h2>
+            <p style={{ color:"#1a2e44",margin:0,fontSize:15 }}>{sessionGrades.length} questions answered</p>
+          </div>
+
+          <div style={{
+            textAlign:"center",borderRadius:18,padding:"26px 32px",marginBottom:24,
+            background:`${GRADE_COLORS[avgGrade]}12`,border:`2px solid ${GRADE_COLORS[avgGrade]}35`,
+          }}>
+            <div style={{ fontFamily:"'Syne',sans-serif",fontSize:72,fontWeight:800,color:GRADE_COLORS[avgGrade],lineHeight:1 }}>{avgGrade}</div>
+            <div style={{ color:"#2a4060",fontSize:16,marginTop:6 }}>Session Average: {avgScore}/100</div>
+          </div>
+
+          <div style={{ marginBottom:24 }}>
+            {sessionGrades.map((g,i) => (
+              <div key={i} style={{
+                display:"flex",alignItems:"center",gap:14,
+                padding:"12px 16px",borderRadius:11,marginBottom:8,
+                background:"rgba(255,255,255,.025)",border:"1px solid rgba(255,255,255,.045)",
+              }}>
+                <div style={{
+                  width:42,height:42,borderRadius:"50%",flexShrink:0,
+                  background:`${GRADE_COLORS[g.grade.grade]}18`,
+                  border:`2px solid ${GRADE_COLORS[g.grade.grade]}`,
+                  display:"flex",alignItems:"center",justifyContent:"center",
+                  fontFamily:"'Syne',sans-serif",fontWeight:800,fontSize:17,
+                  color:GRADE_COLORS[g.grade.grade],
+                }}>{g.grade.grade}</div>
+                <div style={{ flex:1,minWidth:0 }}>
+                  <p style={{ margin:"0 0 2px",fontSize:13,color:"#7aa8c8",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>
+                    Q{i+1}: {g.question.text.substring(0,62)}…
+                  </p>
+                  <p style={{ margin:0,fontSize:11,color:"#152030" }}>{g.question.category} · {g.grade.total}/100</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display:"flex",gap:12 }}>
+            <button className="btn-ghost" style={{ flex:1 }} onClick={() => { setPhase("start"); setQuestions([]); setSessionGrades([]); setQIdx(0); }}>
+              Back to Start
+            </button>
+            <button className="btn" style={{ flex:1 }} onClick={startInterview}>
+              New Session →
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
